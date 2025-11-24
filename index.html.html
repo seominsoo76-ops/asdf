@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>사과 수집 게임 - Firebase 리더보드</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        .game-cell {
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <!-- Firebase 설정 화면 -->
+    <div id="firebaseSetupScreen" class="hidden min-h-screen bg-gradient-to-br from-blue-500 to-purple-600 p-8">
+        <div class="max-w-2xl mx-auto bg-white rounded-2xl shadow-2xl p-8">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-3xl font-bold text-gray-800">Firebase 설정</h2>
+                <button onclick="closeFirebaseSetup()" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300">
+                    닫기
+                </button>
+            </div>
+
+            <div class="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6">
+                <h3 class="font-bold text-blue-900 mb-2">Firebase 프로젝트 설정 방법:</h3>
+                <ol class="text-sm text-blue-800 space-y-1 list-decimal list-inside">
+                    <li>Firebase Console (console.firebase.google.com)에 접속</li>
+                    <li>"프로젝트 추가"를 클릭하여 새 프로젝트 생성</li>
+                    <li>프로젝트 설정 → 일반 → 내 앱에서 웹 앱 추가</li>
+                    <li>Realtime Database 생성 (테스트 모드로 시작)</li>
+                    <li>아래 설정값을 복사하여 입력</li>
+                </ol>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">API Key *</label>
+                    <input type="text" id="apiKey" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="AIzaSyD...">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Database URL *</label>
+                    <input type="text" id="databaseURL" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="https://your-project.firebaseio.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Project ID *</label>
+                    <input type="text" id="projectId" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="your-project-id">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Auth Domain</label>
+                    <input type="text" id="authDomain" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="your-project.firebaseapp.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Storage Bucket</label>
+                    <input type="text" id="storageBucket" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="your-project.appspot.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Messaging Sender ID</label>
+                    <input type="text" id="messagingSenderId" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="123456789">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">App ID</label>
+                    <input type="text" id="appId" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="1:123456789:web:abcdef">
+                </div>
+
+                <button onclick="saveFirebaseConfig()" id="saveConfigBtn" class="w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white py-3 rounded-lg font-semibold hover:from-blue-600 hover:to-purple-700">
+                    저장 및 연결
+                </button>
+
+                <div id="firebaseStatus" class="hidden"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 로그인 화면 -->
+    <div id="loginScreen" class="flex items-center justify-center min-h-screen bg-gradient-to-br from-green-400 via-blue-500 to-purple-600">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 w-96">
+            <div class="text-center mb-8">
+                <div class="text-6xl mb-4">🍎</div>
+                <h1 class="text-3xl font-bold text-gray-800 mb-2">사과 수집 게임</h1>
+                <p class="text-gray-600">로그인하여 게임을 시작하세요</p>
+                <div id="firebaseWarning" class="hidden mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                    <p class="text-sm text-yellow-800">⚠️ Firebase가 설정되지 않았습니다</p>
+                </div>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">이름</label>
+                    <input type="text" id="playerName" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="홍길동">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">학번</label>
+                    <input type="text" id="studentId" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500" placeholder="20241234">
+                </div>
+                
+                <button onclick="handleLogin()" class="w-full bg-gradient-to-r from-blue-500 to-purple-600 text-white py-3 rounded-lg font-semibold hover:from-blue-600 hover:to-purple-700">
+                    게임 시작
+                </button>
+                <button onclick="showFirebaseSetup()" class="w-full bg-gray-100 text-gray-700 py-3 rounded-lg font-semibold hover:bg-gray-200">
+                    ⚙️ Firebase 설정
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 게임 화면 -->
+    <div id="gameScreen" class="hidden min-h-screen bg-gray-900 p-8">
+        <div class="max-w-4xl mx-auto">
+            <!-- 상단 정보 -->
+            <div class="bg-gray-800 rounded-lg p-4 mb-4 flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center gap-2 text-white">
+                        <span>👤</span>
+                        <span class="font-semibold" id="displayName"></span>
+                        <span class="text-gray-400" id="displayStudentId"></span>
+                    </div>
+                    <button onclick="handleLogout()" class="px-3 py-1 bg-red-600 text-white rounded hover:bg-red-700">
+                        로그아웃
+                    </button>
+                </div>
+                
+                <div class="flex gap-2">
+                    <button onclick="showFirebaseSetup()" class="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600">
+                        ⚙️ 설정
+                    </button>
+                    <button onclick="showLeaderboard()" class="px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600">
+                        🏆 리더보드
+                    </button>
+                </div>
+            </div>
+
+            <!-- 게임 정보 -->
+            <div class="bg-gray-800 rounded-lg p-4 mb-4">
+                <div class="flex justify-around text-white text-xl">
+                    <div>⭐ 레벨: <span id="levelDisplay">1</span></div>
+                    <div>🏆 점수: <span id="scoreDisplay">0</span></div>
+                    <div>❤️ 생명: <span id="livesDisplay">2</span></div>
+                    <div>🍎 남은 사과: <span id="applesDisplay">0</span></div>
+                </div>
+            </div>
+
+            <!-- 게임 보드 -->
+            <div class="text-center">
+                <div id="gameBoard" class="inline-block border-4 border-yellow-500 rounded-lg overflow-hidden bg-green-300"></div>
+                <div id="startButton" class="py-20">
+                    <button onclick="startGame()" class="px-8 py-4 bg-gradient-to-r from-green-500 to-blue-500 text-white text-xl font-bold rounded-lg hover:from-green-600 hover:to-blue-600">
+                        게임 시작
+                    </button>
+                </div>
+                <div class="text-white mt-4">화살표 키로 너구리를 움직여서 사과를 수집하세요!</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 리더보드 화면 -->
+    <div id="leaderboardScreen" class="hidden min-h-screen bg-gradient-to-br from-yellow-400 via-orange-500 to-red-600 p-8">
+        <div class="max-w-4xl mx-auto bg-white rounded-2xl shadow-2xl p-8">
+            <div class="flex items-center justify-between mb-8">
+                <div class="flex items-center gap-3">
+                    <span class="text-4xl">🏆</span>
+                    <h2 class="text-3xl font-bold text-gray-800">리더보드</h2>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="loadLeaderboard()" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">
+                        새로고침
+                    </button>
+                    <button onclick="closeLeaderboard()" class="px-4 py-2 bg-gray-200 rounded-lg hover:bg-gray-300">
+                        돌아가기
+                    </button>
+                </div>
+            </div>
+            <div id="leaderboardList"></div>
+        </div>
+    </div>
+
+    <script>
+        // 게임 상태
+        let gameState = {
+            firebaseInitialized: false,
+            isLoggedIn: false,
+            currentUser: null,
+            level: 1,
+            score: 0,
+            lives: 2,
+            applesLeft: 0,
+            gameStarted: false,
+            playerPos: { x: 1, y: 1 },
+            grid: []
+        };
+
+        // Firebase 초기화 확인
+        window.addEventListener('load', () => {
+            const savedConfig = localStorage.getItem('firebaseConfig');
+            if (savedConfig) {
+                try {
+                    const config = JSON.parse(savedConfig);
+                    initializeFirebase(config);
+                } catch (error) {
+                    console.error('Failed to load Firebase config:', error);
+                    document.getElementById('firebaseWarning').classList.remove('hidden');
+                }
+            } else {
+                document.getElementById('firebaseWarning').classList.remove('hidden');
+            }
+        });
+
+        // Firebase 초기화
+        async function initializeFirebase(config) {
+            try {
+                console.log('Initializing Firebase...');
+                
+                if (firebase.apps.length > 0) {
+                    await firebase.app().delete();
+                }
+                
+                firebase.initializeApp(config);
+                
+                const db = firebase.database();
+                await db.ref('.info/connected').once('value');
+                
+                gameState.firebaseInitialized = true;
+                document.getElementById('firebaseWarning').classList.add('hidden');
+                console.log('Firebase initialized successfully');
+                
+                showStatus('✅ Firebase 연결 성공!', 'success');
+            } catch (error) {
+                console.error('Firebase initialization error:', error);
+                gameState.firebaseInitialized = false;
+                showStatus(`❌ Firebase 연결 실패: ${error.message}`, 'error');
+            }
+        }
+
+        // Firebase 설정 저장
+        async function saveFirebaseConfig() {
+            const apiKey = document.getElementById('AIzaSyBO8NhUut1PYsLbPZt5rPTsPkfSRjLoEmY').value.trim();
+            const databaseURL = document.getElementById('https://adsfasfd-f79ac-default-rtdb.firebaseio.com').value.trim();
+            const projectId = document.getElementById('adsfasfd-f79ac').value.trim();
+            
+            if (!apiKey || !databaseURL || !projectId) {
+                alert('⚠️ API Key, Database URL, Project ID는 필수 항목입니다.');
+                return;
+            }
+
+            const config = {
+                apiKey,
+                authDomain: document.getElementById('authDomain').value.trim() || `${projectId}.firebaseapp.com`,
+                databaseURL,
+                projectId,
+                storageBucket: document.getElementById('storageBucket').value.trim() || `${projectId}.appspot.com`,
+                messagingSenderId: document.getElementById('messagingSenderId').value.trim(),
+                appId: document.getElementById('appId').value.trim()
+            };
+
+            document.getElementById('saveConfigBtn').disabled = true;
+            document.getElementById('saveConfigBtn').textContent = '연결 중...';
+
+            localStorage.setItem('firebaseConfig', JSON.stringify(config));
+            await initializeFirebase(config);
+
+            document.getElementById('saveConfigBtn').disabled = false;
+            document.getElementById('saveConfigBtn').textContent = '저장 및 연결';
+
+            if (gameState.firebaseInitialized) {
+                setTimeout(() => {
+                    closeFirebaseSetup();
+                }, 2000);
+            }
+        }
+
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('firebaseStatus');
+            statusDiv.className = `p-4 rounded-lg ${type === 'success' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`;
+            statusDiv.innerHTML = `<p class="text-sm ${type === 'success' ? 'text-green-800' : 'text-red-800'}">${message}</p>`;
+            statusDiv.classList.remove('hidden');
+        }
+
+        // 화면 전환
+        function showScreen(screenName) {
+            document.getElementById('loginScreen').classList.add('hidden');
+            document.getElementById('gameScreen').classList.add('hidden');
+            document.getElementById('leaderboardScreen').classList.add('hidden');
+            document.getElementById('firebaseSetupScreen').classList.add('hidden');
+            document.getElementById(`${screenName}Screen`).classList.remove('hidden');
+        }
+
+        function showFirebaseSetup() {
+            showScreen('firebaseSetup');
+        }
+
+        function closeFirebaseSetup() {
+            if (gameState.isLoggedIn) {
+                showScreen('game');
+            } else {
+                showScreen('login');
+            }
+        }
+
+        // 로그인
+        function handleLogin() {
+            if (!gameState.firebaseInitialized) {
+                alert('Firebase를 먼저 설정해주세요.');
+                showFirebaseSetup();
+                return;
+            }
+
+            const name = document.getElementById('playerName').value.trim();
+            const studentId = document.getElementById('studentId').value.trim();
+
+            if (!name || !studentId) {
+                alert('이름과 학번을 모두 입력해주세요.');
+                return;
+            }
+
+            gameState.currentUser = { name, studentId };
+            gameState.isLoggedIn = true;
+
+            document.getElementById('displayName').textContent = name;
+            document.getElementById('displayStudentId').textContent = `(${studentId})`;
+
+            showScreen('game');
+        }
+
+        // 로그아웃
+        function handleLogout() {
+            gameState.isLoggedIn = false;
+            gameState.currentUser = null;
+            gameState.gameStarted = false;
+            document.getElementById('playerName').value = '';
+            document.getElementById('studentId').value = '';
+            showScreen('login');
+        }
+
+        // 게임 초기화
+        function startGame() {
+            const grid = Array(12).fill(null).map(() => Array(14).fill(0));
+            
+            for (let i = 0; i < 12; i++) {
+                grid[i][0] = 1;
+                grid[i][13] = 1;
+            }
+            for (let j = 0; j < 14; j++) {
+                grid[0][j] = 1;
+                grid[11][j] = 1;
+            }
+            
+            let appleCount = 0;
+            for (let i = 1; i < 11; i++) {
+                for (let j = 1; j < 13; j++) {
+                    if (i === 1 && j === 1) continue;
+                    const rand = Math.random();
+                    if (rand < 0.15) {
+                        grid[i][j] = 3;
+                        appleCount++;
+                    } else if (rand < 0.25) {
+                        grid[i][j] = 2;
+                    }
+                }
+            }
+            
+            gameState.grid = grid;
+            gameState.applesLeft = appleCount;
+            gameState.playerPos = { x: 1, y: 1 };
+            gameState.lives = 2;
+            gameState.score = 0;
+            gameState.level = 1;
+            gameState.gameStarted = true;
+
+            updateDisplay();
+            renderGrid();
+            document.getElementById('startButton').classList.add('hidden');
+        }
+
+        // 그리드 렌더링
+        function renderGrid() {
+            const board = document.getElementById('gameBoard');
+            board.innerHTML = '';
+            
+            gameState.grid.forEach((row, i) => {
+                const rowDiv = document.createElement('div');
+                rowDiv.style.display = 'flex';
+                
+                row.forEach((cell, j) => {
+                    const cellDiv = document.createElement('div');
+                    cellDiv.className = 'game-cell';
+                    cellDiv.style.backgroundColor = cell === 1 ? '#92400e' : '#86efac';
+                    
+                    if (i === gameState.playerPos.y && j === gameState.playerPos.x) {
+                        cellDiv.textContent = '🐼';
+                    } else if (cell === 2) {
+                        cellDiv.textContent = '🌳';
+                    } else if (cell === 3) {
+                        cellDiv.textContent = '🍎';
+                    }
+                    
+                    rowDiv.appendChild(cellDiv);
+                });
+                
+                board.appendChild(rowDiv);
+            });
+        }
+
+        // 디스플레이 업데이트
+        function updateDisplay() {
+            document.getElementById('levelDisplay').textContent = gameState.level;
+            document.getElementById('scoreDisplay').textContent = gameState.score;
+            document.getElementById('livesDisplay').textContent = gameState.lives;
+            document.getElementById('applesDisplay').textContent = gameState.applesLeft;
+        }
+
+        // 키보드 제어
+        document.addEventListener('keydown', (e) => {
+            if (!gameState.gameStarted) return;
+
+            const { x, y } = gameState.playerPos;
+            let newX = x, newY = y;
+
+            switch(e.key) {
+                case 'ArrowUp': newY = y - 1; break;
+                case 'ArrowDown': newY = y + 1; break;
+                case 'ArrowLeft': newX = x - 1; break;
+                case 'ArrowRight': newX = x + 1; break;
+                default: return;
+            }
+
+            if (gameState.grid[newY]?.[newX] === 1 || gameState.grid[newY]?.[newX] === 2) return;
+
+            if (gameState.grid[newY]?.[newX] === 3) {
+                gameState.grid[newY][newX] = 0;
+                gameState.score += 100;
+                gameState.applesLeft--;
+                
+                if (gameState.applesLeft === 0) {
+                    gameState.gameStarted = false;
+                    alert(`레벨 ${gameState.level} 클리어! 점수: ${gameState.score}`);
+                    saveScore(gameState.score);
+                    document.getElementById('startButton').classList.remove('hidden');
+                }
+            }
+
+            gameState.playerPos = { x: newX, y: newY };
+            updateDisplay();
+            renderGrid();
+        });
+
+        // 점수 저장
+        async function saveScore(finalScore) {
+            if (!gameState.currentUser || !gameState.firebaseInitialized) return;
+
+            try {
+                const db = firebase.database();
+                const scoreRef = db.ref('leaderboard').push();
+                
+                const scoreData = {
+                    name: gameState.currentUser.name,
+                    studentId: gameState.currentUser.studentId,
+                    score: finalScore,
+                    level: gameState.level,
+                    timestamp: Date.now()
+                };
+
+                await scoreRef.set(scoreData);
+                console.log('Score saved successfully');
+            } catch (error) {
+                console.error('Score save error:', error);
+                alert('점수 저장에 실패했습니다.');
+            }
+        }
+
+        // 리더보드 로드
+        async function loadLeaderboard() {
+            if (!gameState.firebaseInitialized) return;
+
+            try {
+                const db = firebase.database();
+                const snapshot = await db.ref('leaderboard').orderByChild('score').limitToLast(10).once('value');
+                const data = snapshot.val();
+                
+                const listDiv = document.getElementById('leaderboardList');
+                
+                if (!data) {
+                    listDiv.innerHTML = '<div class="text-center py-12 text-gray-500">아직 등록된 점수가 없습니다.</div>';
+                    return;
+                }
+
+                const scores = Object.values(data).sort((a, b) => b.score - a.score);
+                
+                listDiv.innerHTML = scores.map((entry, index) => {
+                    const bgClass = index === 0 ? 'bg-gradient-to-r from-yellow-100 to-yellow-200' :
+                                   index === 1 ? 'bg-gradient-to-r from-gray-100 to-gray-200' :
+                                   index === 2 ? 'bg-gradient-to-r from-orange-100 to-orange-200' : 'bg-gray-50';
+                    const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}`;
+                    
+                    return `
+                        <div class="${bgClass} flex items-center justify-between p-4 rounded-lg mb-2">
+                            <div class="flex items-center gap-4">
+                                <span class="text-2xl font-bold w-8">${medal}</span>
+                                <div>
+                                    <p class="font-semibold text-lg">${entry.name}</p>
+                                    <p class="text-sm text-gray-600">${entry.studentId}</p>
+                                </div>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-2xl font-bold text-blue-600">${entry.score}</p>
+                                <p class="text-sm text-gray-600">레벨 ${entry.level}</p>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (error) {
+                console.error('Leaderboard load error:', error);
+                alert('리더보드를 불러오는데 실패했습니다.');
+            }
+        }
+
+        function showLeaderboard() {
+            loadLeaderboard();
+            showScreen('leaderboard');
+        }
+
+        function closeLeaderboard() {
+            showScreen('game');
+        }
+    </script>
+</body>
+</html>
